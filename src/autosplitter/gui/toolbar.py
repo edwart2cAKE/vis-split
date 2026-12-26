@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+from typing import cast
+
 from PySide6.QtCore import QObject, QSize, Qt, Signal, SignalInstance
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QLabel, QToolBar, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QMenu, QToolBar, QToolButton, QWidget
 
 from .icons import make_icon
 
@@ -20,11 +24,28 @@ class Toolbar(QObject):
     reload_clicked: Signal = Signal()
     split_clicked: Signal = Signal()
     start_timer_clicked: Signal = Signal()
+    config_selected: Signal = Signal(str)
+    open_clicked: Signal = Signal()
+    new_clicked: Signal = Signal()
+    check_clicked: Signal = Signal()
+    probe_clicked: Signal = Signal()
+    snapshot_clicked: Signal = Signal()
+    detect_clicked: Signal = Signal()
+    import_names_clicked: Signal = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.main: QToolBar = self._make_bar("Main Toolbar", 24, parent)
         self.side: QToolBar = self._make_bar("Run Toolbar", 20, parent)
+
+        self._configs: QComboBox = QComboBox()
+        self._configs.setMinimumWidth(190)
+        self._configs.setToolTip("Game config")
+        _ = self._configs.activated.connect(self._on_config_picked)
+        _ = self.main.addWidget(self._configs)
+        new = self._add(self.main, "new", "New", self.new_clicked)
+        opener = self._add(self.main, "open", "Open", self.open_clicked)
+        _ = self.main.addSeparator()
 
         self._record: QAction = self._add(self.main, "record", "Record", self.record_clicked)
         self._livesplit: QAction = self._add(self.main, "livesplit", "LiveSplit", self.livesplit_clicked)
@@ -32,7 +53,29 @@ class Toolbar(QObject):
         for action in (self._record, self._livesplit, self._loop):
             action.setCheckable(True)
         _ = self.main.addSeparator()
-        _ = self._add(self.main, "reload", "Reload", self.reload_clicked)
+        reload = self._add(self.main, "reload", "Reload", self.reload_clicked)
+
+        tools = QToolButton()
+        tools.setText("Tools")
+        tools.setIcon(make_icon("tools"))
+        tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(tools)
+        for text, signal in (
+            ("Check config", self.check_clicked),
+            ("Measure color in region (current frame)", self.probe_clicked),
+            ("Save current frame...", self.snapshot_clicked),
+            ("Test images...", self.detect_clicked),
+            ("Import split names from .lss...", self.import_names_clicked),
+        ):
+            action = menu.addAction(text)
+            _ = action.triggered.connect(self._emitter(signal))
+        tools.setMenu(menu)
+        _ = self.main.addWidget(tools)
+        # Settings that only apply to the next run.
+        self._locked: tuple[QAction | QComboBox, ...] = (
+            self._configs, new, opener, reload, self._record, self._livesplit, self._loop,
+        )
 
         # Name of the loaded game, above the run actions.
         self._title: QLabel = QLabel()
@@ -48,6 +91,7 @@ class Toolbar(QObject):
         _ = self.side.addSeparator()
         self._split: QAction = self._add(self.side, "split", "Split", self.split_clicked)
         self._start_timer: QAction = self._add(self.side, "timer", "Start Timer", self.start_timer_clicked)
+        self._record_available: bool = False
         self.set_running(False)
 
         # Side-bar buttons share one width, so their icons line up.
@@ -66,9 +110,28 @@ class Toolbar(QObject):
 
     def _add(self, bar: QToolBar, icon: str, text: str, signal: SignalInstance) -> QAction:
         action = QAction(make_icon(icon), text, self)
-        _ = action.triggered.connect(lambda _checked=False: signal.emit())
+        _ = action.triggered.connect(self._emitter(signal))
         bar.addAction(action)
         return action
+
+    @staticmethod
+    def _emitter(signal: SignalInstance) -> Callable[..., None]:
+        def emit(_checked: bool = False) -> None:
+            signal.emit()
+
+        return emit
+
+    def _on_config_picked(self, index: int) -> None:
+        path = cast(object, self._configs.itemData(index))
+        if isinstance(path, str):
+            self.config_selected.emit(path)
+
+    def set_configs(self, paths: list[str], current: str) -> None:
+        """Fill the config picker and select ``current``."""
+        self._configs.clear()
+        for path in paths:
+            self._configs.addItem(Path(path).stem, path)
+        self._configs.setCurrentIndex(paths.index(current) if current in paths else -1)
 
     def set_title(self, title: str) -> None:
         """Show the game name above the run actions."""
@@ -80,6 +143,14 @@ class Toolbar(QObject):
         self._stop.setEnabled(running)
         self._split.setEnabled(running)
         self._start_timer.setEnabled(running)
+        for widget in self._locked:
+            widget.setEnabled(not running)
+        self._record.setEnabled(self._record_available and not running)
+
+    def set_record_available(self, available: bool) -> None:
+        self._record_available = available
+        self._record.setEnabled(available and self._start.isEnabled())
+        self._record.setToolTip("" if available else "Add a record: section to the config")
 
     def set_recording(self, recording: bool) -> None:
         """Update recording action state."""

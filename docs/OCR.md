@@ -128,7 +128,7 @@ The splitter waits `settle_seconds` + `last_split_extra_settle_seconds` + `confi
 - While they are out of step, every later split logs `no baseline`, and no undo happens. Fix the split in LiveSplit, or reset.
 - If the number appears after `recover_seconds`, or recovery is off, the splitter stays one split behind the game. Fix it by hand.
 - A consistent misreading (an 8 read as 9) can cause a wrong re-split. Set `recover_late_hud: false` if your digits are unreliable.
-- The GUI reads the number but never undoes.
+- The GUI undoes the same way, when `mode` is `undo` and **LiveSplit** is on.
 - No undo has been tested on real game footage, only with synthetic video and a fake LiveSplit. For `start-powerless.yaml`, reading the number and its delay were measured on real recordings without deaths. The LiveSplit commands were checked against a real LiveSplit (2026-10-30).
 
 ## Keys

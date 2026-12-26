@@ -245,9 +245,12 @@ class _SplitsPanel(QGroupBox):
     ) -> None:
         """Set the splits list from config."""
         # Clear existing
-        for row in self._rows:
-            row.setParent(None)
+        while (item := self._layout.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
         self._rows.clear()
+        self._current_index = -1
 
         for i, (name, color, threshold) in enumerate(
             zip(names, colors, thresholds)

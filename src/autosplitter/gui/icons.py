@@ -48,6 +48,19 @@ def make_icon(kind: str) -> QIcon:
         p.drawEllipse(QRectF(5, 5, 22, 22))
         p.drawLine(QPointF(16, 16), QPointF(16, 10))
         p.drawLine(QPointF(16, 16), QPointF(21, 16))
+    elif kind == "new":
+        stroke(GREEN)
+        p.drawLine(QPointF(16, 7), QPointF(16, 25))
+        p.drawLine(QPointF(7, 16), QPointF(25, 16))
+    elif kind == "open":
+        fill(YELLOW)
+        p.drawRoundedRect(QRectF(4, 8, 11, 6), 2, 2)
+        p.drawRoundedRect(QRectF(4, 11, 24, 16), 2, 2)
+    elif kind == "tools":
+        stroke(GREY)
+        for y, x in ((8, 20), (16, 10), (24, 18)):
+            p.drawLine(QPointF(5, y), QPointF(27, y))
+            p.drawEllipse(QRectF(x - 2, y - 2, 4, 4))
     elif kind == "livesplit":
         fill(GREEN)
         for x, y, height in ((5, 17, 10), (13, 11, 16), (21, 5, 22)):

@@ -27,6 +27,7 @@ from .detection.evidence import EvidenceKind
 from .detection.ocr_detector import describe_backend
 from .detection.undo_judge import UndoVerdict, VerdictKind
 from .diagnostics import annotate
+from .live_hooks import LiveHooks
 from .livesplit import (
     Action,
     Decision,
@@ -653,6 +654,7 @@ def _run_live(
     record_cfg: Record | None = None,
     config_path: Path | None = None,
     config_poll_interval: float = 1.0,
+    hooks: LiveHooks | None = None,
 ) -> int:
     """Decode the sidecar stream and feed frames through the state machine,
     printing a rolling status line (Phase 4 demo).
@@ -852,6 +854,16 @@ def _run_live(
 
     try:
         while max_frames is None or frame_index < max_frames:
+            if hooks is not None and hooks.stop_requested():
+                print("\nStopped.")
+                break
+            # Before the frame read: a click during a capture outage is sent
+            # now, not whenever frames come back.
+            if hooks is not None and client is not None:
+                for command in hooks.take_commands():
+                    sent = client.split() if command == "split" else client.start()
+                    outcome = "sent" if sent else "NOT DELIVERED"
+                    print(f"\nLiveSplit: manual {command} {outcome}")
             now = time.monotonic()
 
             # Check for config file changes
@@ -1122,6 +1134,12 @@ def _run_live(
                                 + " (debounce is frame-counted and scales with fps)"
                             )
 
+            if hooks is not None:
+                hooks.on_frame(
+                    frame, machine, ratio, fps, event,
+                    client is not None and client.connected, ls_phase, ls_name,
+                )
+
             # Overlay drawing (throttled to ~capture.fps/10 Hz)
             if overlay_enabled_actual and frame_index % overlay_throttle == 0:
                 try:
@@ -1210,7 +1228,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Visual autosplitter: OBS capture -> color transition detection -> LiveSplit splits",
     )
     parser.add_argument(
-        "--config", default="config.yaml", help="path to config file (default: config.yaml)"
+        "--config",
+        default=None,
+        help="path to config file (default: config.yaml; --gui: the last one used)",
     )
     parser.add_argument(
         "--check",
@@ -1307,7 +1327,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # argparse.Namespace attributes are untyped; validate/cast once, here.
-    config_path = cast(str, args.config)
+    chosen_config = cast("str | None", args.config)
+    config_path = chosen_config or "config.yaml"
     check_enabled = cast(bool, args.check)
     detect_paths = cast("list[str] | None", args.detect)
     live_arg = cast("str | None", args.live)
@@ -1329,7 +1350,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if gui_enabled:
         from .gui import launch_gui
-        return launch_gui(config_path)
+        # Passed in so the GUI runs this same loop without importing this module.
+        return launch_gui(chosen_config, _run_live, main)
 
     if not check_enabled and not detect_paths and live_arg is None and probe_path is None:
         parser.print_help()

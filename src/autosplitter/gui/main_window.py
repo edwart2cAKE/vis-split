@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import logging
+import tempfile
 from pathlib import Path
 from typing import override
 
-from PySide6.QtCore import Qt
+import cv2
+import numpy as np
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QImage
 from PySide6.QtWidgets import (
+    QFileDialog,
     QGroupBox,
+    QInputDialog,
     QMainWindow,
+    QMessageBox,
     QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from ..config import ConfigError, load
+from ..configs_dir import config_dir, list_configs, new_config
+from ..live_hooks import RunCli, RunLive
+from ..split_names import import_split_names
 from .app import setup_app
 from .config_editor import ConfigEditor
 from .log_panel import LogPanel
@@ -43,22 +53,40 @@ class MainWindow(QMainWindow):
         └──────────────────────────────────────────────────────────────┘
     """
 
+    log_line: Signal = Signal(str)  # printed text, from any thread
+
     def __init__(
-        self, config_path: str, parent: QWidget | None = None
+        self,
+        config_path: str | None,
+        run_live: RunLive,
+        run_cli: RunCli,
+        parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._config_path: str = config_path
+        self._run_live: RunLive = run_live
+        self._run_cli: RunCli = run_cli
+        self._settings: QSettings = QSettings("vis-split", "vis-split")
+        self._configs_dir: Path = config_dir()
+        self._config_path: str = str(Path(config_path or self._last_config()).absolute())
         self._pipeline_running: bool = False
         self._livesplit_enabled: bool = False
         self._loop_enabled: bool = False
         self._record_enabled: bool = False
+        self._record_config: str = ""  # the config the Record choice belongs to
 
         self._worker: PipelineWorker | None = None
 
         setup_app()
         self._setup_ui()
         self._setup_worker()
+        _ = self.log_line.connect(self._log.append_line)
         self._load_config()
+
+    def _last_config(self) -> str:
+        last = self._settings.value("config", "")
+        if isinstance(last, str) and last and Path(last).is_file():
+            return last
+        return str(self._configs_dir / "template.yaml")
 
     def _setup_ui(self) -> None:
         """Build the layout."""
@@ -116,6 +144,14 @@ class MainWindow(QMainWindow):
         self._toolbar.reload_clicked.connect(self._on_reload)
         self._toolbar.split_clicked.connect(self._on_manual_split)
         self._toolbar.start_timer_clicked.connect(self._on_manual_start)
+        self._toolbar.config_selected.connect(self._switch_config)
+        self._toolbar.open_clicked.connect(self._on_open)
+        self._toolbar.new_clicked.connect(self._on_new)
+        self._toolbar.check_clicked.connect(self._on_check)
+        self._toolbar.probe_clicked.connect(self._on_probe)
+        self._toolbar.snapshot_clicked.connect(self._on_snapshot)
+        self._toolbar.detect_clicked.connect(self._on_detect)
+        self._toolbar.import_names_clicked.connect(self._on_import_names)
 
         # Connect config editor signals
         self._config_editor.config_reloaded.connect(self._on_config_reloaded)
@@ -123,7 +159,7 @@ class MainWindow(QMainWindow):
 
     def _setup_worker(self) -> None:
         """Create the pipeline worker (QThread subclass) and connect signals."""
-        self._worker = PipelineWorker()
+        self._worker = PipelineWorker(self._run_live)
 
         # Worker → GUI connections (auto-queued because worker is on its own thread)
         self._worker.frame_ready.connect(self._on_frame)
@@ -143,41 +179,154 @@ class MainWindow(QMainWindow):
             self._status.update_recording
         )
         self._worker.ocr_text_updated.connect(self._status.update_ocr)
-        self._worker.log_message.connect(self._log.append_line)
-        self._worker.log_error.connect(self._log.append_error)
         self._worker.split_fired.connect(self._on_split_fired)
         self._worker.start_fired.connect(self._on_start_fired)
-        self._worker.pipeline_finished.connect(self._on_pipeline_finished)
         self._worker.pipeline_error.connect(self._on_pipeline_error)
-        self._worker.loop_rearmed.connect(self._on_loop_rearmed)
+        self._worker.finished.connect(self._on_pipeline_finished)
 
     def _load_config(self) -> None:
-        """Load initial config and populate UI."""
+        """Show the current config everywhere."""
         self._config_editor.load_config(self._config_path)
-        self._toolbar.set_title(Path(self._config_path).stem)
         self._log.append_line(f"Loaded config: {self._config_path}")
+        self._settings.setValue("config", self._config_path)
+        self._toolbar.set_title(Path(self._config_path).stem)
+        self._show_picker()
+        self._toolbar.set_livesplit(self._livesplit_enabled)
+        self._toolbar.set_loop(self._loop_enabled)
+        records = self._apply_config()
+        if self._record_config != self._config_path:
+            self._record_config = self._config_path
+            self._record_enabled = records
+        self._show_recording(records)
 
-        # Set ROI on video widget
-        from ..config import ConfigError, load
+    def _show_picker(self) -> None:
+        paths = [str(p) for p in list_configs(self._configs_dir)]
+        if self._config_path not in paths:
+            paths.append(self._config_path)
+        self._toolbar.set_configs(paths, self._config_path)
 
+    def _show_recording(self, available: bool) -> None:
+        """Record only works when the config has a ``record:`` section."""
+        self._toolbar.set_record_available(available)
+        self._toolbar.set_recording(available and self._record_enabled)
+
+    def _apply_config(self) -> bool:
+        """Update the preview and split list. True if the config records."""
         try:
             cfg = load(self._config_path)
-            self._video.set_roi(
-                cfg.roi.x, cfg.roi.y, cfg.roi.width, cfg.roi.height
-            )
-
-            # Set splits list
-            names = [s.name for s in cfg.splits]
-            colors = [s.color for s in cfg.splits]
-            thresholds = [s.threshold for s in cfg.splits]
-            self._status.set_splits(names, colors, thresholds)
-
-            # Set initial toolbar states
-            self._toolbar.set_livesplit(self._livesplit_enabled)
-            self._toolbar.set_loop(self._loop_enabled)
-            self._toolbar.set_recording(cfg.record is not None)
         except ConfigError as exc:
             self._log.append_error(f"Failed to load config: {exc}")
+            self._status.set_splits([], [], [])
+            return False
+        self._video.set_roi(cfg.roi.x, cfg.roi.y, cfg.roi.width, cfg.roi.height)
+        self._status.set_splits(
+            [s.name for s in cfg.splits],
+            [s.color for s in cfg.splits],
+            [s.threshold for s in cfg.splits],
+        )
+        return cfg.record is not None
+
+    def _keep_edits(self) -> bool:
+        """Before leaving a config with unsaved edits, ask. False = stay."""
+        if not self._config_editor.is_modified():
+            return True
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            "Unsaved config",
+            f"Save changes to {Path(self._config_path).name}?",
+            buttons.Save | buttons.Discard | buttons.Cancel,
+        )
+        if answer == buttons.Save:
+            return self._config_editor.save()
+        return answer == buttons.Discard
+
+    def _switch_config(self, path: str) -> None:
+        path = str(Path(path).absolute())
+        if path == self._config_path:
+            return
+        if not self._keep_edits():
+            self._show_picker()
+            return
+        self._config_path = path
+        assert self._worker is not None
+        self._worker.last_frame = None
+        self._load_config()
+
+    def _on_open(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open config", str(self._configs_dir), "Configs (*.yaml *.yml)"
+        )
+        if path:
+            self._switch_config(path)
+
+    def _on_new(self) -> None:
+        name, ok = QInputDialog.getText(self, "New config", "Game name:")
+        if not ok or not self._keep_edits():
+            return
+        try:
+            path = new_config(self._configs_dir, name)
+        except (OSError, ValueError) as exc:
+            _ = QMessageBox.warning(self, "New config", str(exc))
+            return
+        self._config_path = str(path)
+        self._load_config()
+
+    # --- Slots: Tools (their output is printed, so it lands in the log) ---
+
+    def _run_tool(self, *args: str) -> None:
+        _ = self._run_cli(["--config", self._config_path, *args])
+
+    def _on_check(self) -> None:
+        self._run_tool("--check")
+
+    def _current_frame(self) -> np.ndarray | None:
+        assert self._worker is not None
+        if self._worker.last_frame is None:
+            self._log.append_error("No frame yet. Press Start and wait for the preview.")
+        return self._worker.last_frame
+
+    def _on_probe(self) -> None:
+        frame = self._current_frame()
+        if frame is None:
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            image = str(Path(directory) / "frame.png")
+            if cv2.imwrite(image, frame):
+                self._run_tool("--probe", image)
+
+    def _on_snapshot(self) -> None:
+        frame = self._current_frame()
+        if frame is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save frame", str(Path.home() / "snap.png"), "Images (*.png)"
+        )
+        if not path:
+            return
+        saved = cv2.imwrite(path if path.endswith(".png") else path + ".png", frame)
+        self._log.append_line(f"Saved {path}" if saved else f"Could not write {path}")
+
+    def _on_detect(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Test images, in order", str(Path.home()), "Images (*.png *.jpg)"
+        )
+        if paths:
+            self._run_tool("--detect", *paths)
+
+    def _on_import_names(self) -> None:
+        lss, _ = QFileDialog.getOpenFileName(
+            self, "LiveSplit splits", str(Path.home()), "LiveSplit (*.lss)"
+        )
+        if not lss or not self._keep_edits():
+            return
+        try:
+            changes = import_split_names(Path(self._config_path), Path(lss))
+        except (OSError, ValueError) as exc:
+            _ = QMessageBox.warning(self, "Import split names", str(exc))
+            return
+        self._log.append_line(f"Imported split names: {changes} changed")
+        self._load_config()
 
     # --- Slots: Pipeline events ---
 
@@ -195,72 +344,43 @@ class MainWindow(QMainWindow):
         self._log.append_start(name)
 
     def _on_pipeline_finished(self) -> None:
-        """Handle pipeline finished."""
-        self.statusBar().showMessage("Finished")
-        self._status.show_done()
+        """The worker thread ended (DONE, Stop, end of source, or error)."""
+        if not self.statusBar().currentMessage().startswith("Error"):
+            self.statusBar().showMessage("Stopped")
         self._toolbar.set_running(False)
         self._pipeline_running = False
-        self._log.append_line("Pipeline finished")
 
     def _on_pipeline_error(self, error: str) -> None:
         """Handle pipeline error."""
         self.statusBar().showMessage(f"Error: {error}")
-        self._toolbar.set_running(False)
-        self._pipeline_running = False
         self._log.append_error(error)
-
-    def _on_loop_rearmed(self, name: str) -> None:
-        """Handle loop rearm."""
-        self._log.append_line(f"Loop rearmed: waiting for {name}")
 
     # --- Slots: Toolbar actions ---
 
     def _on_start(self) -> None:
         """Start the pipeline."""
-        if self._pipeline_running:
+        if self._pipeline_running or not self._keep_edits():
             return
+        self._show_recording(self._apply_config())  # also clears last run's marks
         self._pipeline_running = True
         self._toolbar.set_running(True)
-        self._log.append_line("Starting pipeline...")
         self.statusBar().showMessage("Running")
-
-        # Resolve record path
-        record_path = ""
-        from ..config import ConfigError, load
-
-        try:
-            cfg = load(self._config_path)
-            if self._record_enabled and cfg.record is not None:
-                from ..record import resolve_path
-
-                record_path = resolve_path(
-                    cfg.record.path_template, self._config_path
-                )
-        except (ConfigError, OSError):
-            pass  # best-effort; pipeline starts regardless
-
-        # Store params, then start thread (run() executes on new thread)
         assert self._worker is not None
         self._worker.set_params(
             self._config_path,
-            record_path,
+            self._record_enabled,
             self._livesplit_enabled,
             self._loop_enabled,
-            False,  # overlay_enabled (not used in GUI mode)
-            1.0,    # config_poll_interval
         )
         self._worker.start()
 
     def _on_stop(self) -> None:
-        """Stop the pipeline."""
+        """Ask the run to stop; ``_on_pipeline_finished`` follows."""
         if not self._pipeline_running:
             return
         assert self._worker is not None
         self._worker.request_stop()
-        self._worker.wait(3000)  # Wait up to 3s for clean shutdown
-        self.statusBar().showMessage("Stopped")
-        self._toolbar.set_running(False)
-        self._pipeline_running = False
+        self.statusBar().showMessage("Stopping...")
 
     def _on_record_toggle(self) -> None:
         """Toggle recording."""
@@ -284,44 +404,31 @@ class MainWindow(QMainWindow):
         self._log.append_line(f"Loop: {status}")
 
     def _on_reload(self) -> None:
-        """Reload config."""
-        self._config_editor.load_config(self._config_path)
-        self._log.append_line("Config reloaded")
+        """Re-read the file, dropping unsaved edits only if the user agrees."""
+        if self._keep_edits():
+            self._load_config()
 
     def _on_manual_split(self) -> None:
         """Manual split — emit signal to worker thread."""
         assert self._worker is not None
-        self._worker.split_requested.emit()
+        if not self._livesplit_enabled:
+            self._log.append_error("Turn LiveSplit on before you start.")
+        self._worker.send_command("split")
 
     def _on_manual_start(self) -> None:
         """Manual start timer — emit signal to worker thread."""
         assert self._worker is not None
-        self._worker.start_requested.emit()
+        if not self._livesplit_enabled:
+            self._log.append_error("Turn LiveSplit on before you start.")
+        self._worker.send_command("start")
 
     # --- Slots: Config editor events ---
 
     def _on_config_reloaded(self, path: str) -> None:
-        """Handle config reload from editor."""
-        self._config_path = path
-        self._toolbar.set_title(Path(path).stem)
-        self._log.append_line(f"Config reloaded: {path}")
-
-        # Update ROI
-        from ..config import ConfigError, load
-
-        try:
-            cfg = load(path)
-            self._video.set_roi(
-                cfg.roi.x, cfg.roi.y, cfg.roi.width, cfg.roi.height
-            )
-
-            # Update splits list
-            names = [s.name for s in cfg.splits]
-            colors = [s.color for s in cfg.splits]
-            thresholds = [s.threshold for s in cfg.splits]
-            self._status.set_splits(names, colors, thresholds)
-        except ConfigError as exc:
-            self._log.append_error(f"Failed to update UI: {exc}")
+        """The editor saved a valid config."""
+        self._log.append_line(f"Saved config: {path}")
+        if not self._pipeline_running:
+            self._show_recording(self._apply_config())
 
     def _on_config_error(self, error: str) -> None:
         """Handle config error from editor."""
@@ -330,7 +437,10 @@ class MainWindow(QMainWindow):
     @override
     def closeEvent(self, event: QCloseEvent) -> None:
         """Clean up on window close."""
-        if self._pipeline_running and self._worker is not None:
+        if not self._keep_edits():
+            event.ignore()
+            return
+        if self._worker is not None and self._worker.isRunning():
             self._worker.request_stop()
-            self._worker.wait(3000)
+            self._worker.wait()  # includes the recording's .mp4 conversion
         super().closeEvent(event)

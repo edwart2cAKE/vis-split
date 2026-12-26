@@ -24,3 +24,7 @@ snap.png
 recordings/
 test_recordings/
 *.mkv
+
+# standalone build
+build/
+dist/

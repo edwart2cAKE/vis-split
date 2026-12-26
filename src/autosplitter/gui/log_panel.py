@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from html import escape
 
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
@@ -31,7 +32,8 @@ class LogPanel(QPlainTextEdit):
         """Append a normal log line with timestamp."""
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
-            f'<span style="color:#909090;">[{timestamp}]</span> {text}'
+            f'<span style="color:#909090;">[{timestamp}]</span> ' +
+            f'<span style="white-space:pre-wrap;">{escape(text)}</span>'
         )
         self._auto_scroll()
 
@@ -40,7 +42,7 @@ class LogPanel(QPlainTextEdit):
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
             f'<span style="color:#909090;">[{timestamp}]</span> ' +
-            f'<span style="color:#ef4444; font-weight:bold;">ERROR: {text}</span>'
+            f'<span style="color:#ef4444; font-weight:bold;">ERROR: {escape(text)}</span>'
         )
         self._auto_scroll()
 
@@ -50,7 +52,7 @@ class LogPanel(QPlainTextEdit):
         self.appendHtml(
             f'<span style="color:#909090;">[{timestamp}]</span> ' +
             '<span style="color:#96db59; font-weight:bold;">' +
-            f"SPLIT #{split_id}: {name}</span>"
+            f"SPLIT #{split_id}: {escape(name)}</span>"
         )
         self._auto_scroll()
 
@@ -59,7 +61,7 @@ class LogPanel(QPlainTextEdit):
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
             f'<span style="color:#909090;">[{timestamp}]</span> ' +
-            f'<span style="color:#facc15; font-weight:bold;">START: {name}</span>'
+            f'<span style="color:#facc15; font-weight:bold;">START: {escape(name)}</span>'
         )
         self._auto_scroll()
 
