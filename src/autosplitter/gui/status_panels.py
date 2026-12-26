@@ -129,10 +129,10 @@ class _DetectionPanel(QGroupBox):
 
     def update_state(self, state: str) -> None:
         color_map = {
-            "NORMAL": "#4ade80",
+            "NORMAL": "#96db59",
             "TRANSITION": "#facc15",
             "WAITING_FOR_RESET": "#fb923c",
-            "WAITING_FOR_START": "#94a3b8",
+            "WAITING_FOR_START": "#a0a0a0",
             "DONE": "#a78bfa",
         }
         color = color_map.get(state, "#ffffff")
@@ -158,7 +158,7 @@ class _LiveSplitPanel(QGroupBox):
         layout = QVBoxLayout(self)
 
         self._connection_label: QLabel = QLabel("\u25cb Disconnected")
-        self._connection_label.setStyleSheet("color: #94a3b8;")
+        self._connection_label.setStyleSheet("color: #a0a0a0;")
         layout.addWidget(self._connection_label)
 
         self._phase_label: QLabel = QLabel("Phase: \u2014")
@@ -171,11 +171,11 @@ class _LiveSplitPanel(QGroupBox):
         if connected:
             self._connection_label.setText("\u25cf Connected")
             self._connection_label.setStyleSheet(
-                "color: #4ade80; font-weight: bold;"
+                "color: #96db59; font-weight: bold;"
             )
         else:
             self._connection_label.setText("\u25cb Disconnected")
-            self._connection_label.setStyleSheet("color: #94a3b8;")
+            self._connection_label.setStyleSheet("color: #a0a0a0;")
 
     def update_status(self, phase: str, split_name: str) -> None:
         self._phase_label.setText(f"Phase: {phase}")
@@ -188,12 +188,12 @@ class _RecordingPanel(QGroupBox):
         layout = QVBoxLayout(self)
 
         self._status_label: QLabel = QLabel("\u25cb Idle")
-        self._status_label.setStyleSheet("color: #94a3b8;")
+        self._status_label.setStyleSheet("color: #a0a0a0;")
         layout.addWidget(self._status_label)
 
         self._path_label: QLabel = QLabel("")
         self._path_label.setWordWrap(True)
-        self._path_label.setStyleSheet("font-size: 10px; color: #64748b;")
+        self._path_label.setStyleSheet("font-size: 10px; color: #909090;")
         layout.addWidget(self._path_label)
 
     def update_status(self, active: bool, path: str) -> None:
@@ -205,7 +205,7 @@ class _RecordingPanel(QGroupBox):
             self._path_label.setText(Path(path).name)
         else:
             self._status_label.setText("\u25cb Idle")
-            self._status_label.setStyleSheet("color: #94a3b8;")
+            self._status_label.setStyleSheet("color: #a0a0a0;")
             self._path_label.setText("")
 
 
@@ -218,7 +218,7 @@ class _OcrPanel(QGroupBox):
         layout.addWidget(self._text_label)
 
         self._conf_label: QLabel = QLabel("")
-        self._conf_label.setStyleSheet("font-size: 10px; color: #64748b;")
+        self._conf_label.setStyleSheet("font-size: 10px; color: #909090;")
         layout.addWidget(self._conf_label)
 
     def update_text(self, text: str) -> None:
@@ -245,9 +245,12 @@ class _SplitsPanel(QGroupBox):
     ) -> None:
         """Set the splits list from config."""
         # Clear existing
-        for row in self._rows:
-            row.setParent(None)
+        while (item := self._layout.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
         self._rows.clear()
+        self._current_index = -1
 
         for i, (name, color, threshold) in enumerate(
             zip(names, colors, thresholds)
@@ -331,7 +334,7 @@ class _SplitRow(QWidget):
         self._threshold_label: QLabel = QLabel(f"{threshold:.0%}")
         self._threshold_label.setFixedWidth(36)
         self._threshold_label.setStyleSheet(
-            "font-size: 10px; color: #64748b;"
+            "font-size: 10px; color: #909090;"
         )
         layout.addWidget(self._threshold_label)
 
@@ -339,10 +342,10 @@ class _SplitRow(QWidget):
         """Highlight as current split."""
         if active:
             self.setStyleSheet(
-                "background-color: rgba(59, 130, 246, 0.3);" +
+                "background-color: rgba(150, 219, 89, 0.18);" +
                 " border-radius: 3px;"
             )
-            self._name_label.setStyleSheet("font-weight: bold; color: #60a5fa;")
+            self._name_label.setStyleSheet("font-weight: bold; color: #96db59;")
         else:
             self.setStyleSheet("")
             self._name_label.setStyleSheet("")
@@ -353,10 +356,10 @@ class _SplitRow(QWidget):
         if fired:
             self._status.setText("\u2713")
             self._status.setStyleSheet(
-                "color: #4ade80; font-weight: bold;"
+                "color: #96db59; font-weight: bold;"
             )
             self._name_label.setStyleSheet(
-                "color: #64748b; text-decoration: line-through;"
+                "color: #909090; text-decoration: line-through;"
             )
         else:
             self._status.setText(f"{self._number}.")

@@ -22,7 +22,7 @@ class VideoWidget(QWidget):
         self._pixmap: QPixmap | None = None
         self._roi: tuple[float, float, float, float] | None = None  # normalized x,y,w,h
         self.setMinimumSize(320, 180)
-        self.setStyleSheet("background-color: #1a1a2e;")
+        self.setStyleSheet("background-color: #222222;")
 
     def set_frame(self, image: QImage) -> None:
         """Slot: receives a copied QImage, converts to pixmap for display."""

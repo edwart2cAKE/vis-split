@@ -237,19 +237,42 @@ Add `--overlay` to `--live` to see the video with the watched region outlined. T
 
 ### GUI
 
+The GUI does everything without a terminal. It runs the same detection as `--live`, so LiveSplit following, undo, and looping work the same way.
+
 ```bash
-uv run python -m autosplitter.main --config configs/your-game.yaml --gui
+uv run python -m autosplitter.main --gui
 ```
 
-The GUI has a preview, a config editor, and start/stop buttons. Use the command line for real runs, because the GUI differs:
+It opens the config you used last. To set up a new game:
 
-- It sends `start` whenever the start gate fires, even with `auto_start_timer: false`.
-- It doesn't follow LiveSplit or undo splits.
-- It doesn't check the start gate's own color.
-- Its loop rearms after a delay without looking at the screen.
-- The LiveSplit and Loop buttons look on at startup but are off until you click them.
-- A `record:` section always records.
-- The editor's Reload button **saves** the file.
+1. Click **New** and name the game. The GUI copies the template.
+2. Edit the **Config** tab, and click **Save**.
+3. Click **Start**. The preview shows the feed with the watched region outlined.
+4. During a transition, choose **Tools → Measure color in region**. Copy the printed color from the **Log** tab into your config.
+
+| Control | What it does |
+|---|---|
+| Config picker, **New**, **Open** | Choose a game config |
+| **LiveSplit**, **Loop** | Off until you click them |
+| **Record** | On if the config has a `record:` section. Click to turn it off |
+| **Start**, **Stop** | Run or end detection |
+| **Split**, **Start Timer** | Send the command to LiveSplit by hand (needs **LiveSplit** on) |
+| **Tools** | Check the config, measure a color, save a frame, test images, import split names from `.lss` |
+
+Settings are locked while the splitter runs. Stopping can take a few seconds, and longer if a recording is being converted to `.mp4`.
+
+To add the GUI to your app menu, with a taskbar icon, run `uv run python scripts/install_desktop.py` once.
+
+### Standalone app
+
+The standalone app carries its own Python and libraries, so it runs without uv. You still need `ffmpeg`, and `tesseract` for OCR.
+
+```bash
+scripts/build_standalone.sh                                    # builds dist/vis-split/ (about 450 MB)
+uv run python scripts/install_desktop.py --standalone          # adds it to your app menu
+```
+
+Keep the whole `dist/vis-split/` folder together. The app stores your configs in `~/.config/vis-split/configs/`, starting with copies of the included ones. Rebuilding never overwrites them.
 
 ### Recording
 
@@ -324,7 +347,7 @@ While `--live` runs, the splitter rereads changes to colors, thresholds, `roi`, 
 
 | Flag | Effect |
 |---|---|
-| `--config PATH` | Game config [`config.yaml`] |
+| `--config PATH` | Game config [`config.yaml`; with `--gui`, the last one used] |
 | `--check` | Validate the config and print a summary |
 | `--probe IMAGE` | Print the average color in `roi` |
 | `--detect IMAGE...` | Run images through detection, in order |
