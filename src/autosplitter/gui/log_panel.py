@@ -27,21 +27,11 @@ class LogPanel(QPlainTextEdit):
         font.setPointSize(10)
         self.setFont(font)
 
-        # Dark theme
-        self.setStyleSheet(
-            "QPlainTextEdit {" +
-            "  background-color: #0f172a;" +
-            "  color: #e2e8f0;" +
-            "  border: 1px solid #334155;" +
-            "  padding: 4px;" +
-            "}"
-        )
-
     def append_line(self, text: str) -> None:
         """Append a normal log line with timestamp."""
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
-            f'<span style="color:#64748b;">[{timestamp}]</span> {text}'
+            f'<span style="color:#909090;">[{timestamp}]</span> {text}'
         )
         self._auto_scroll()
 
@@ -49,7 +39,7 @@ class LogPanel(QPlainTextEdit):
         """Append an error line in red."""
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
-            f'<span style="color:#64748b;">[{timestamp}]</span> ' +
+            f'<span style="color:#909090;">[{timestamp}]</span> ' +
             f'<span style="color:#ef4444; font-weight:bold;">ERROR: {text}</span>'
         )
         self._auto_scroll()
@@ -58,8 +48,8 @@ class LogPanel(QPlainTextEdit):
         """Append a split event line in green."""
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
-            f'<span style="color:#64748b;">[{timestamp}]</span> ' +
-            '<span style="color:#4ade80; font-weight:bold;">' +
+            f'<span style="color:#909090;">[{timestamp}]</span> ' +
+            '<span style="color:#96db59; font-weight:bold;">' +
             f"SPLIT #{split_id}: {name}</span>"
         )
         self._auto_scroll()
@@ -68,7 +58,7 @@ class LogPanel(QPlainTextEdit):
         """Append a start event line in yellow."""
         timestamp = datetime.now(tz=UTC).strftime("%H:%M:%S")
         self.appendHtml(
-            f'<span style="color:#64748b;">[{timestamp}]</span> ' +
+            f'<span style="color:#909090;">[{timestamp}]</span> ' +
             f'<span style="color:#facc15; font-weight:bold;">START: {name}</span>'
         )
         self._auto_scroll()

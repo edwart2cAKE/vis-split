@@ -1,17 +1,16 @@
-"""Bottom toolbar with control buttons."""
+"""The two toolbars: settings along the top, run actions down the right side."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QPushButton,
-    QWidget,
-)
+from PySide6.QtCore import QObject, QSize, Qt, Signal, SignalInstance
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QLabel, QToolBar, QWidget
+
+from .icons import make_icon
 
 
-class Toolbar(QWidget):
-    """Bottom toolbar: Start/Stop, Record, LiveSplit, Loop, Reload, Manual Split."""
+class Toolbar(QObject):
+    """Top bar: Record, LiveSplit, Loop, Reload. Side bar: Start, Stop, Split, Start Timer."""
 
     start_clicked: Signal = Signal()
     stop_clicked: Signal = Signal()
@@ -24,103 +23,73 @@ class Toolbar(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setStyleSheet(
-            "Toolbar { border-top: 1px solid #334155; }"
-        )
+        self.main: QToolBar = self._make_bar("Main Toolbar", 24, parent)
+        self.side: QToolBar = self._make_bar("Run Toolbar", 20, parent)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(4)
+        self._record: QAction = self._add(self.main, "record", "Record", self.record_clicked)
+        self._livesplit: QAction = self._add(self.main, "livesplit", "LiveSplit", self.livesplit_clicked)
+        self._loop: QAction = self._add(self.main, "loop", "Loop", self.loop_clicked)
+        for action in (self._record, self._livesplit, self._loop):
+            action.setCheckable(True)
+        _ = self.main.addSeparator()
+        _ = self._add(self.main, "reload", "Reload", self.reload_clicked)
 
-        # Start/Stop
-        self._start_btn: QPushButton = QPushButton("\u25b6 Start")
-        self._start_btn.setFixedWidth(80)
-        self._start_btn.clicked.connect(self.start_clicked.emit)
-        layout.addWidget(self._start_btn)
+        # Name of the loaded game, above the run actions.
+        self._title: QLabel = QLabel()
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._title.setWordWrap(True)
+        self._title.setFixedWidth(140)
+        self._title.setStyleSheet("font-weight: bold; padding: 8px 4px;")
+        _ = self.side.addWidget(self._title)
+        _ = self.side.addSeparator()
 
-        self._stop_btn: QPushButton = QPushButton("\u23f9 Stop")
-        self._stop_btn.setFixedWidth(80)
-        self._stop_btn.setEnabled(False)
-        self._stop_btn.clicked.connect(self.stop_clicked.emit)
-        layout.addWidget(self._stop_btn)
+        self._start: QAction = self._add(self.side, "start", "Start", self.start_clicked)
+        self._stop: QAction = self._add(self.side, "stop", "Stop", self.stop_clicked)
+        _ = self.side.addSeparator()
+        self._split: QAction = self._add(self.side, "split", "Split", self.split_clicked)
+        self._start_timer: QAction = self._add(self.side, "timer", "Start Timer", self.start_timer_clicked)
+        self.set_running(False)
 
-        # Separator
-        layout.addWidget(self._make_separator())
-
-        # Record
-        self._record_btn: QPushButton = QPushButton("\U0001f534 Record")
-        self._record_btn.setFixedWidth(90)
-        self._record_btn.setCheckable(True)
-        self._record_btn.clicked.connect(self.record_clicked.emit)
-        layout.addWidget(self._record_btn)
-
-        # LiveSplit
-        self._ls_btn: QPushButton = QPushButton("\u2194 LiveSplit")
-        self._ls_btn.setFixedWidth(100)
-        self._ls_btn.setCheckable(True)
-        self._ls_btn.clicked.connect(self.livesplit_clicked.emit)
-        layout.addWidget(self._ls_btn)
-
-        # Loop
-        self._loop_btn: QPushButton = QPushButton("\u21bb Loop")
-        self._loop_btn.setFixedWidth(80)
-        self._loop_btn.setCheckable(True)
-        self._loop_btn.clicked.connect(self.loop_clicked.emit)
-        layout.addWidget(self._loop_btn)
-
-        # Separator
-        layout.addWidget(self._make_separator())
-
-        # Reload
-        self._reload_btn: QPushButton = QPushButton("\u27f3 Reload")
-        self._reload_btn.setFixedWidth(80)
-        self._reload_btn.clicked.connect(self.reload_clicked.emit)
-        layout.addWidget(self._reload_btn)
-
-        # Manual Split
-        self._split_btn: QPushButton = QPushButton("\u23ed Split")
-        self._split_btn.setFixedWidth(80)
-        self._split_btn.setEnabled(False)
-        self._split_btn.clicked.connect(self.split_clicked.emit)
-        layout.addWidget(self._split_btn)
-
-        # Manual Start Timer
-        self._start_timer_btn: QPushButton = QPushButton("\u25b6 Start Timer")
-        self._start_timer_btn.setFixedWidth(100)
-        self._start_timer_btn.setEnabled(False)
-        self._start_timer_btn.clicked.connect(self.start_timer_clicked.emit)
-        layout.addWidget(self._start_timer_btn)
-
-        layout.addStretch()
-
-    def set_running(self, running: bool) -> None:
-        """Update button states based on pipeline running state."""
-        self._start_btn.setEnabled(not running)
-        self._stop_btn.setEnabled(running)
-        self._split_btn.setEnabled(running)
-        self._start_timer_btn.setEnabled(running)
-
-    def set_recording(self, recording: bool) -> None:
-        """Update recording button state."""
-        self._record_btn.setChecked(recording)
-        if recording:
-            self._record_btn.setText("\u23f9 Stop Rec")
-        else:
-            self._record_btn.setText("\U0001f534 Record")
-
-    def set_livesplit(self, enabled: bool) -> None:
-        """Update LiveSplit button state."""
-        self._ls_btn.setChecked(enabled)
-
-    def set_loop(self, enabled: bool) -> None:
-        """Update Loop button state."""
-        self._loop_btn.setChecked(enabled)
+        # Side-bar buttons share one width, so their icons line up.
+        for action in (self._start, self._stop, self._split, self._start_timer):
+            self.side.widgetForAction(action).setFixedWidth(140)
 
     @staticmethod
-    def _make_separator() -> QWidget:
-        """Create a vertical separator line."""
-        sep = QWidget()
-        sep.setFixedWidth(1)
-        sep.setFixedHeight(24)
-        sep.setStyleSheet("background-color: #334155;")
-        return sep
+    def _make_bar(title: str, icon_size: int, parent: QWidget | None) -> QToolBar:
+        bar = QToolBar(title, parent)
+        bar.setMovable(False)
+        bar.setFloatable(False)
+        bar.setIconSize(QSize(icon_size, icon_size))
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        return bar
+
+    def _add(self, bar: QToolBar, icon: str, text: str, signal: SignalInstance) -> QAction:
+        action = QAction(make_icon(icon), text, self)
+        _ = action.triggered.connect(lambda _checked=False: signal.emit())
+        bar.addAction(action)
+        return action
+
+    def set_title(self, title: str) -> None:
+        """Show the game name above the run actions."""
+        self._title.setText(title)
+
+    def set_running(self, running: bool) -> None:
+        """Update action states based on pipeline running state."""
+        self._start.setEnabled(not running)
+        self._stop.setEnabled(running)
+        self._split.setEnabled(running)
+        self._start_timer.setEnabled(running)
+
+    def set_recording(self, recording: bool) -> None:
+        """Update recording action state."""
+        self._record.setChecked(recording)
+        self._record.setText("Stop Rec" if recording else "Record")
+
+    def set_livesplit(self, enabled: bool) -> None:
+        """Update LiveSplit action state."""
+        self._livesplit.setChecked(enabled)
+
+    def set_loop(self, enabled: bool) -> None:
+        """Update Loop action state."""
+        self._loop.setChecked(enabled)

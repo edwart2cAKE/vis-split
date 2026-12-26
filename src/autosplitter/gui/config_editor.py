@@ -37,7 +37,7 @@ class ConfigEditor(QWidget):
         # Header
         header = QHBoxLayout()
         self._file_label: QLabel = QLabel("Config: \u2014")
-        self._file_label.setStyleSheet("font-weight: bold; color: #94a3b8;")
+        self._file_label.setStyleSheet("font-weight: bold; color: #a0a0a0;")
         header.addWidget(self._file_label, stretch=1)
 
         self._reload_btn: QPushButton = QPushButton("\u27f3 Reload")
@@ -52,13 +52,6 @@ class ConfigEditor(QWidget):
         font.setStyleHint(QFont.StyleHint.Monospace)
         font.setPointSize(10)
         self._editor.setFont(font)
-        self._editor.setStyleSheet(
-            "QTextEdit {" +
-            "  background-color: #1e293b;" +
-            "  color: #e2e8f0;" +
-            "  border: 1px solid #334155;" +
-            "}"
-        )
         layout.addWidget(self._editor, stretch=1)
 
         # Error label
@@ -100,22 +93,10 @@ class ConfigEditor(QWidget):
         try:
             load(str(self._config_path))
             self._error_label.hide()
-            self._editor.setStyleSheet(
-                "QTextEdit {" +
-                "  background-color: #1e293b;" +
-                "  color: #e2e8f0;" +
-                "  border: 1px solid #334155;" +
-                "}"
-            )
+            self._editor.setStyleSheet("")
             self.config_reloaded.emit(str(self._config_path))
         except ConfigError as exc:
             self._error_label.setText(f"Invalid config: {exc}")
             self._error_label.show()
-            self._editor.setStyleSheet(
-                "QTextEdit {" +
-                "  background-color: #1e293b;" +
-                "  color: #e2e8f0;" +
-                "  border: 2px solid #ef4444;" +
-                "}"
-            )
+            self._editor.setStyleSheet("QTextEdit { border: 2px solid #ef4444; }")
             self.config_error.emit(str(exc))

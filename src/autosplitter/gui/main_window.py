@@ -1,8 +1,9 @@
-"""Main window — zenmap-style layout."""
+"""Main window — Prism Launcher-style layout."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import override
 
 from PySide6.QtCore import Qt
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QMainWindow,
     QSplitter,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -27,23 +29,18 @@ log = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
-    """Zenmap-style main window.
+    """Main window.
 
     Layout::
 
-        ┌──────────────────────────────┬──────────────────┐
-        │                              │  Status Panels    │
-        │     Video Preview            │  (Detection,      │
-        │     (VideoWidget)            │   LiveSplit,      │
-        │                              │   Recording,      │
-        │                              │   OCR, Splits)    │
-        ├──────────────────────────────┴──────────────────┤
-        │  Log Panel (terminal-style)                      │
-        ├─────────────────────────────────────────────────┤
-        │  Config Editor (collapsible)                     │
-        ├─────────────────────────────────────────────────┤
-        │  Toolbar (Start/Stop/Record/LS/Loop/Reload/Split)│
-        └─────────────────────────────────────────────────┘
+        ┌ top toolbar: Record, LiveSplit, Loop, Reload ────────────────┐
+        ├───────────────────────────┬────────────────┬─────────────────┤
+        │ Video preview             │ Status panels  │ Game name       │
+        ├───────────────────────────┤ and splits     │ Start, Stop     │
+        │ Tabs: Log | Config        │                │ Split, Timer    │
+        ├───────────────────────────┴────────────────┴─────────────────┤
+        │ Status bar                                                   │
+        └──────────────────────────────────────────────────────────────┘
     """
 
     def __init__(
@@ -64,105 +61,51 @@ class MainWindow(QMainWindow):
         self._load_config()
 
     def _setup_ui(self) -> None:
-        """Build the zenmap-style layout."""
+        """Build the layout."""
         self.setWindowTitle("AutoSplitter")
         self.setMinimumSize(900, 600)
         self.resize(1200, 700)
-
-        # Dark theme
-        self.setStyleSheet(
-            "QMainWindow { background-color: #0f172a; }" +
-            "QGroupBox {" +
-            "  border: 1px solid #334155;" +
-            "  border-radius: 4px;" +
-            "  margin-top: 8px;" +
-            "  padding-top: 8px;" +
-            "  color: #94a3b8;" +
-            "  font-weight: bold;" +
-            "}" +
-            "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }" +
-            "QLabel { color: #e2e8f0; }" +
-            "QPushButton {" +
-            "  background-color: #1e293b;" +
-            "  color: #e2e8f0;" +
-            "  border: 1px solid #334155;" +
-            "  border-radius: 4px;" +
-            "  padding: 4px 8px;" +
-            "}" +
-            "QPushButton:hover { background-color: #334155; }" +
-            "QPushButton:pressed { background-color: #475569; }" +
-            "QPushButton:disabled { color: #475569; }" +
-            "QPushButton:checked { background-color: #1d4ed8; border-color: #3b82f6; }" +
-            "QProgressBar {" +
-            "  border: 1px solid #334155;" +
-            "  border-radius: 4px;" +
-            "  text-align: center;" +
-            "  color: #e2e8f0;" +
-            "  background-color: #1e293b;" +
-            "}" +
-            "QProgressBar::chunk { background-color: #3b82f6; border-radius: 3px; }" +
-            "QScrollArea { border: none; }"
-        )
 
         # Central widget
         central = QWidget()
         self.setCentralWidget(central)
         main_layout = QVBoxLayout(central)
         main_layout.setContentsMargins(4, 4, 4, 4)
-        main_layout.setSpacing(4)
 
-        # Top splitter: video + status panels
-        top_splitter = QSplitter()
-
-        # Video widget (left, stretch=3)
+        # Video preview
         video_group = QGroupBox("Preview")
         video_layout = QVBoxLayout(video_group)
         video_layout.setContentsMargins(4, 4, 4, 4)
         self._video: VideoWidget = VideoWidget()
         video_layout.addWidget(self._video)
-        top_splitter.addWidget(video_group)
 
-        # Status panels (right, stretch=1)
-        self._status: StatusPanels = StatusPanels()
-        top_splitter.addWidget(self._status)
-
-        top_splitter.setStretchFactor(0, 3)
-        top_splitter.setStretchFactor(1, 1)
-
-        # Bottom splitter: log + config
-        bottom_splitter = QSplitter()
-
-        # Log panel
-        log_group = QGroupBox("Log")
-        log_layout = QVBoxLayout(log_group)
-        log_layout.setContentsMargins(4, 4, 4, 4)
+        # Log and config editor share the space under the preview
         self._log: LogPanel = LogPanel()
-        log_layout.addWidget(self._log)
-        bottom_splitter.addWidget(log_group)
-
-        # Config editor
-        config_group = QGroupBox("Config")
-        config_layout = QVBoxLayout(config_group)
-        config_layout.setContentsMargins(4, 4, 4, 4)
         self._config_editor: ConfigEditor = ConfigEditor()
-        config_layout.addWidget(self._config_editor)
-        bottom_splitter.addWidget(config_group)
+        tabs = QTabWidget()
+        tabs.addTab(self._log, "Log")
+        tabs.addTab(self._config_editor, "Config")
 
-        bottom_splitter.setStretchFactor(0, 2)
-        bottom_splitter.setStretchFactor(1, 1)
+        left = QSplitter(Qt.Orientation.Vertical)
+        left.addWidget(video_group)
+        left.addWidget(tabs)
+        left.setStretchFactor(0, 3)
+        left.setStretchFactor(1, 1)
+        left.setSizes([450, 220])
 
-        # Vertical splitter: top + bottom
-        v_splitter = QSplitter(Qt.Orientation.Vertical)
-        v_splitter.addWidget(top_splitter)
-        v_splitter.addWidget(bottom_splitter)
-        v_splitter.setStretchFactor(0, 3)
-        v_splitter.setStretchFactor(1, 1)
+        self._status: StatusPanels = StatusPanels()
+        splitter = QSplitter()
+        splitter.addWidget(left)
+        splitter.addWidget(self._status)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 1)
+        main_layout.addWidget(splitter)
 
-        main_layout.addWidget(v_splitter, stretch=1)
-
-        # Toolbar
-        self._toolbar: Toolbar = Toolbar()
-        main_layout.addWidget(self._toolbar)
+        # Toolbars and status bar
+        self._toolbar: Toolbar = Toolbar(self)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self._toolbar.main)
+        self.addToolBar(Qt.ToolBarArea.RightToolBarArea, self._toolbar.side)
+        self.statusBar().showMessage("Ready")
 
         # Connect toolbar signals
         self._toolbar.start_clicked.connect(self._on_start)
@@ -211,6 +154,7 @@ class MainWindow(QMainWindow):
     def _load_config(self) -> None:
         """Load initial config and populate UI."""
         self._config_editor.load_config(self._config_path)
+        self._toolbar.set_title(Path(self._config_path).stem)
         self._log.append_line(f"Loaded config: {self._config_path}")
 
         # Set ROI on video widget
@@ -229,8 +173,8 @@ class MainWindow(QMainWindow):
             self._status.set_splits(names, colors, thresholds)
 
             # Set initial toolbar states
-            self._toolbar.set_livesplit(True)
-            self._toolbar.set_loop(True)
+            self._toolbar.set_livesplit(self._livesplit_enabled)
+            self._toolbar.set_loop(self._loop_enabled)
             self._toolbar.set_recording(cfg.record is not None)
         except ConfigError as exc:
             self._log.append_error(f"Failed to load config: {exc}")
@@ -252,6 +196,7 @@ class MainWindow(QMainWindow):
 
     def _on_pipeline_finished(self) -> None:
         """Handle pipeline finished."""
+        self.statusBar().showMessage("Finished")
         self._status.show_done()
         self._toolbar.set_running(False)
         self._pipeline_running = False
@@ -259,6 +204,7 @@ class MainWindow(QMainWindow):
 
     def _on_pipeline_error(self, error: str) -> None:
         """Handle pipeline error."""
+        self.statusBar().showMessage(f"Error: {error}")
         self._toolbar.set_running(False)
         self._pipeline_running = False
         self._log.append_error(error)
@@ -276,6 +222,7 @@ class MainWindow(QMainWindow):
         self._pipeline_running = True
         self._toolbar.set_running(True)
         self._log.append_line("Starting pipeline...")
+        self.statusBar().showMessage("Running")
 
         # Resolve record path
         record_path = ""
@@ -311,6 +258,7 @@ class MainWindow(QMainWindow):
         assert self._worker is not None
         self._worker.request_stop()
         self._worker.wait(3000)  # Wait up to 3s for clean shutdown
+        self.statusBar().showMessage("Stopped")
         self._toolbar.set_running(False)
         self._pipeline_running = False
 
@@ -355,6 +303,7 @@ class MainWindow(QMainWindow):
     def _on_config_reloaded(self, path: str) -> None:
         """Handle config reload from editor."""
         self._config_path = path
+        self._toolbar.set_title(Path(path).stem)
         self._log.append_line(f"Config reloaded: {path}")
 
         # Update ROI

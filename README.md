@@ -241,13 +241,13 @@ Add `--overlay` to `--live` to see the video with the watched region outlined. T
 uv run python -m autosplitter.main --config configs/your-game.yaml --gui
 ```
 
-The GUI has a preview, a config editor, and start/stop buttons. Use the command line for real runs, because the GUI differs:
+The GUI has a preview, a config editor, and start/stop buttons. To add it to your app menu and give its taskbar entry an icon, run `uv run python scripts/install_desktop.py` once. Use the command line for real runs, because the GUI differs:
 
 - It sends `start` whenever the start gate fires, even with `auto_start_timer: false`.
 - It doesn't follow LiveSplit or undo splits.
 - It doesn't check the start gate's own color.
 - Its loop rearms after a delay without looking at the screen.
-- The LiveSplit and Loop buttons look on at startup but are off until you click them.
+- LiveSplit and Loop start off, so click them on before you press Start.
 - A `record:` section always records.
 - The editor's Reload button **saves** the file.
 
