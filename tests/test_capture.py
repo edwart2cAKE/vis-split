@@ -370,3 +370,16 @@ class TestStallWatchdog:
         assert source.read() is None
 
         assert events == ["terminate"]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_recording_creates_missing_folder(tmp_path: Path) -> None:
+    record = tmp_path / "new" / "deeper" / "run.mkv"
+    source = MpegTsFrameSource(str(TS_FIXTURE), 64, 64, record_path=str(record))
+    try:
+        assert source.read() is not None
+        while source.read() is not None:
+            pass
+    finally:
+        source.close()
+    assert record.stat().st_size > 0

@@ -32,10 +32,12 @@ output resolution.
 
 from __future__ import annotations
 
+import contextlib
 import select
 import shutil
 import subprocess
 import time
+from pathlib import Path
 from typing import Protocol, cast
 
 import numpy as np
@@ -239,6 +241,9 @@ class MpegTsFrameSource:
         if self._record_path is not None:
             # Output 1: codec-copy recording at full source resolution.
             # Use -y to overwrite any empty file from a failed connection attempt.
+            # ffmpeg will not create the folder, and a failed output stops detection.
+            with contextlib.suppress(OSError):  # ffmpeg reports the real error
+                Path(self._record_path).parent.mkdir(parents=True, exist_ok=True)
             cmd += ["-y", "-c:v", "copy", self._record_path]
         # Output 2: raw BGR frames for detection.
         # When recording, scale to detection resolution (width x height).

@@ -63,7 +63,7 @@ Consequences:
 ## Step 1: read-only probe (safe)
 
 ```fish
-cd ~/Documents/coding/"auto splitters"
+cd /path/to/vis-split
 uv run python scripts/livesplit_probe.py --report probe_readonly.json
 ```
 
@@ -126,8 +126,9 @@ If deaths show no `would UNDO`, check `ocr=`/`--check`, the ROI, the pattern and
 
 ## Step 4: live game, still dry run (throwaway splits)
 
-Same config (`mode: verify_only`), now with LiveSplit and the splitter running normally,
-plus `follow_timer` so you also exercise that path:
+Keep `ocr.mode: verify_only`. Run `--check` and confirm `ocr undo : DRY RUN`, because
+`mode: undo` **sends `unsplit`**. Then run LiveSplit and the splitter normally, with
+`follow_timer` so you also exercise that path:
 
 ```fish
 # in your game config: livesplit.follow_timer: true
