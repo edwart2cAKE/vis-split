@@ -1,3 +1,4 @@
+# pyright: reportPrivateUsage=false, reportUnusedParameter=false
 """Tests for autosplitter.capture.frame_source.
 
 RawPipeReader is exercised purely through synthetic byte streams so partial-
@@ -263,8 +264,8 @@ class TestMpegTsFrameSource:
 
         class FakeStream:
             def __init__(self) -> None:
-                self._buf = solid_frames(2, WIDTH, HEIGHT)
-                self._pos = 0
+                self._buf: bytes = solid_frames(2, WIDTH, HEIGHT)
+                self._pos: int = 0
 
             def fileno(self) -> int:
                 return 5
@@ -369,3 +370,16 @@ class TestStallWatchdog:
         assert source.read() is None
 
         assert events == ["terminate"]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_recording_creates_missing_folder(tmp_path: Path) -> None:
+    record = tmp_path / "new" / "deeper" / "run.mkv"
+    source = MpegTsFrameSource(str(TS_FIXTURE), 64, 64, record_path=str(record))
+    try:
+        assert source.read() is not None
+        while source.read() is not None:
+            pass
+    finally:
+        source.close()
+    assert record.stat().st_size > 0

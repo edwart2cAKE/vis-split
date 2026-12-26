@@ -34,7 +34,7 @@ def resolve_path(template: str, config_path: str) -> str:
     game = Path(config_path).stem
 
     # Resolve all variables except {attempt} first.
-    partial = template
+    partial = str(Path(template).expanduser())
     partial = partial.replace("{game}", game)
     partial = partial.replace("{date}", now.strftime("%Y%m%d"))
     partial = partial.replace("{time}", now.strftime("%H%M%S"))

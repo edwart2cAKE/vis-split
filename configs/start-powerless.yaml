@@ -54,15 +54,13 @@ ocr:
     blur: 0
     scale: 4
   poll_interval_frames: 3
-  # DRY RUN: only logs `OCR: screen says …` / `would UNDO …` / `HUD advanced +X.XXs`,
-  # `HUD gone after the last split …`, and sends nothing to LiveSplit. Watch those
-  # lines over several real runs (genuine levels, deaths, and real finishes) first.
-  # To actually undo deaths (the death transition is identical to the level
-  # transition) set `mode: undo` AND livesplit.follow_timer: true. NOTE: with
-  # apply_to_last_split: true below, `mode: undo` also un-ends a run whose HUD
-  # number lingers after a real finish for longer than ~6 s, and there is NO
-  # automatic recovery for that case (finish by hand; follow_timer follows it).
-  mode: undo
+  # verify_only + `undo:` is a DRY RUN: it only logs `OCR: screen says …` / `would UNDO …` /
+  # `HUD advanced +X.XXs` / `HUD gone after the last split …`, and never sends unsplit.
+  # Watch those lines over several real runs (genuine levels, deaths, real finishes) first.
+  # To actually undo deaths, set `mode: undo` (livesplit.follow_timer: true is already set).
+  # NOTE: with apply_to_last_split: true below, `mode: undo` also un-ends a run whose HUD
+  # number stays up for more than ~4 s after a real finish, with NO automatic recovery.
+  mode: verify_only
   undo:
     # Start Powerless: measured HUD lag after the colour fire over a real 15-level run
     # (dry run, 2026-11-01): +0.28..+0.52 s, 15/15 levels read. settle 1.0 s = ~2x the

@@ -34,6 +34,8 @@ Never allow an agent to rewrite completed phases merely for stylistic reasons.
 
 ## Delegation
 
+Follow `docs/AGENT_ROUTING.md` to pick the lane and to run agents in parallel.
+
 - `explorer`: repository understanding.
 - `researcher`: external technical investigation.
 - `architect`: safe design.

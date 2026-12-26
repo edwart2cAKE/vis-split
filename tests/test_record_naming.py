@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from autosplitter.record import resolve_path
 
 
@@ -115,3 +117,9 @@ def test_full_template(tmp_path: Path) -> None:
     # The attempt part should be 0001 (first run)
     parts = name.replace("start-powerless_", "").replace(".mkv", "").rsplit("_", 1)
     assert parts[1] == "0001"
+
+
+def test_tilde_expands_to_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = resolve_path("~/rec/{game}_{attempt}.mkv", "configs/demo.yaml")
+    assert result == str(tmp_path / "rec" / "demo_0001.mkv")

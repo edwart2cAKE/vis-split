@@ -167,7 +167,7 @@ livesplit:
 #     # with roi {x: 0.105, y: 0.0, width: 0.03, height: 0.055}:
 #     # text_color: [255, 255, 255]   # RGB 0-255
 #     # text_tolerance: 40            # 0-255, per channel, inclusive
-#     # Low bitrate/quality (offline, ONE frame/font; README has the numbers): for white text on a gray HUD
+#     # Low bitrate/quality (offline, ONE frame/font; docs/OCR.md has the numbers): for white text on a gray HUD
 #     # use preprocess: {threshold: color, text_color: [255, 255, 255], text_tolerance: 70, blur: 0, scale: 4}
 #     # (tolerance ~ half the text/background contrast; 100 is too loose). Needs >= 640x360, NVENC >= ~200 kbps
 #     # / x264 >= ~400 kbps, no blur filters on the sidecar scene. Misreads can be confident: see undo.min_confidence.
