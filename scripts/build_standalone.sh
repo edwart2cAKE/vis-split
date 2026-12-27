@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 uv run --extra gui --with pyinstaller pyinstaller \
   --noconfirm --clean --name vis-split --paths src \
   --specpath build \
-  --add-data "$PWD/configs:configs" \
+  --add-data "$PWD/configs/*.yaml:configs" \
   --add-data "$PWD/scripts/sync_split_names.py:scripts" \
   --add-data "$PWD/src/autosplitter/gui/app_icon.svg:autosplitter/gui" \
   --hidden-import xml.etree.ElementTree \

@@ -877,3 +877,74 @@ LiveSplit connection
     ↓
 End-to-end testing
 ```
+
+---
+
+## 23. Setup Wizard *(images mode implemented)*
+
+**As built:** build steps 1 and 2 (`calibrate/`, the images-mode wizard, the test-images
+preview). Video mode, live frame grab, the connection test buttons and splitting or renaming
+color groups are not implemented.
+
+A GUI wizard, "Setup wizard", next to **New** in the toolbar, that builds a game config from a
+video or a set of images instead of hand-editing YAML.
+
+### Flow
+
+1. **Split list.** Import a LiveSplit `.lss` first for the split count and names (reuse
+   `read_lss_names` in `scripts/sync_split_names.py`). Without one, add splits by hand.
+2. **Source**, one of:
+   * **Video:** step through frames with a scrubber and mark when to split.
+   * **Images:** assign each positive image to a split. "No split" images are required; the
+     useful ones resemble a transition (death, pause, loading). Timing cannot be checked, and
+     the wizard says so.
+   * **Live preview:** grab frames from the running capture, the closest match to what the
+     detector will see.
+3. **Split types:** run start (`start_transition`), normal split, last split.
+4. **Region.** Draw it once on a frame. All splits share one `roi`; only the start gate can
+   override it. Per-split regions would need a config schema change and are out of scope.
+5. **Calibrate and verify** (below).
+6. **Settings:** capture source, size and fps with a "test connection" button (shown first if
+   live grab is used); LiveSplit host and port with a ping button; `follow_timer`. No recording
+   path, since splitter recording is marked for removal (`AGENTS.md`).
+7. **Save.**
+
+OCR setup comes in a later wizard. It matters for games where a death looks like a level
+transition.
+
+### Calibration
+
+* Color: the median of the dominant pixels over all frames of a transition, not one frame's
+  mean (which is what `--probe` uses).
+* Tolerance and threshold: chosen to leave a margin between positive and negative frames, and
+  the margin is shown.
+* `required_frames`: about `fps / 20`, never longer than the shortest transition.
+* `reset_threshold`: below every split threshold.
+* Colors whose tolerance ranges overlap are merged into one named color, so splits on the same
+  transition share it. Each group is shown as a swatch and can be split or renamed.
+* Only solid-color transitions can be detected. If a marked frame has no dominant color in the
+  region, say so and suggest another frame or region; do not write a weak config.
+* Video is decoded through the same ffmpeg `bgr24` path as live capture, since another decoder
+  can shift colors.
+
+### Verification and testing
+
+* Video: before saving, run the whole video through `TransitionDetector` and show a timeline of
+  where splits fire against where they were marked, including misses and extra fires.
+* **Test images:** open each image in the preview with the region outlined, matching pixels
+  highlighted and the match % for every color. An "in sequence" mode does what `--detect` does,
+  with debounce and reset.
+
+### Output
+
+Write a new file in `config_dir()`, never overwrite silently, and check it with
+`config.load()`. Save the sample frames beside it so the wizard can be reopened and the tests
+rerun.
+
+### Build order
+
+1. Calibration module with no Qt (`src/autosplitter/calibrate/`): labelled frames in, colors
+   and thresholds out, plus the YAML writer. Unit-testable.
+2. Images mode and the test-images preview.
+3. Video mode: scrubber and timeline verification, with the scan on a worker thread.
+4. Live frame grab, then the settings screen.

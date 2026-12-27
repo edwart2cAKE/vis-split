@@ -28,3 +28,6 @@ test_recordings/
 # standalone build
 build/
 dist/
+
+# Setup wizard example images
+configs/*.samples*/

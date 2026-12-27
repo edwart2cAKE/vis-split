@@ -31,8 +31,10 @@ from .app import setup_app
 from .config_editor import ConfigEditor
 from .log_panel import LogPanel
 from .status_panels import StatusPanels
+from .test_images import TestImagesDialog
 from .toolbar import Toolbar
 from .video_widget import VideoWidget
+from .wizard import SetupWizard
 from .workers import PipelineWorker
 
 log = logging.getLogger(__name__)
@@ -147,6 +149,7 @@ class MainWindow(QMainWindow):
         self._toolbar.config_selected.connect(self._switch_config)
         self._toolbar.open_clicked.connect(self._on_open)
         self._toolbar.new_clicked.connect(self._on_new)
+        self._toolbar.wizard_clicked.connect(self._on_wizard)
         self._toolbar.check_clicked.connect(self._on_check)
         self._toolbar.probe_clicked.connect(self._on_probe)
         self._toolbar.snapshot_clicked.connect(self._on_snapshot)
@@ -272,6 +275,15 @@ class MainWindow(QMainWindow):
         self._config_path = str(path)
         self._load_config()
 
+    def _on_wizard(self) -> None:
+        if not self._keep_edits():
+            return
+        wizard = SetupWizard(self._configs_dir, self)
+        if wizard.exec() and wizard.saved_path is not None:
+            self._config_path = str(wizard.saved_path)
+            self._load_config()
+        wizard.deleteLater()  # it holds every full-size example image
+
     # --- Slots: Tools (their output is printed, so it lands in the log) ---
 
     def _run_tool(self, *args: str) -> None:
@@ -311,12 +323,24 @@ class MainWindow(QMainWindow):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Test images, in order", str(Path.home()), "Images (*.png *.jpg)"
         )
-        if paths:
-            self._run_tool("--detect", *paths)
+        if not paths:
+            return
+        try:
+            config = load(self._config_path)
+        except ConfigError as exc:
+            self._log.append_error(f"Failed to load config: {exc}")
+            return
+
+        def run_in_sequence(images: list[str]) -> None:
+            self._run_tool("--detect", *images)
+
+        dialog = TestImagesDialog(config, paths, run_in_sequence, self)
+        _ = dialog.exec()
+        dialog.deleteLater()
 
     def _on_import_names(self) -> None:
         lss, _ = QFileDialog.getOpenFileName(
-            self, "LiveSplit splits", str(Path.home()), "LiveSplit (*.lss)"
+            self, "LiveSplit splits", str(Path.home()), "LiveSplit splits (*.lss *.xml);;All files (*)"
         )
         if not lss or not self._keep_edits():
             return
