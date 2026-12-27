@@ -222,6 +222,10 @@ class MainWindow(QMainWindow):
             self._status.set_splits([], [], [])
             return False
         self._video.set_roi(cfg.roi.x, cfg.roi.y, cfg.roi.width, cfg.roi.height)
+        ocr = cfg.ocr.roi if cfg.ocr is not None and cfg.ocr.enabled else None
+        self._video.set_ocr_roi(
+            None if ocr is None else (ocr.x, ocr.y, ocr.width, ocr.height)
+        )
         self._status.set_splits(
             [s.name for s in cfg.splits],
             [s.color for s in cfg.splits],

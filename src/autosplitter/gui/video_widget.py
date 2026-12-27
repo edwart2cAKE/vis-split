@@ -1,4 +1,4 @@
-"""Live video display widget with ROI overlay."""
+"""Live video display widget with ROI overlays."""
 
 from __future__ import annotations
 
@@ -10,17 +10,18 @@ from PySide6.QtWidgets import QWidget
 
 
 class VideoWidget(QWidget):
-    """Displays the latest frame as a scaled QImage, with optional ROI rectangle overlay.
+    """Displays the latest frame as a scaled QImage, with optional ROI rectangle overlays.
 
     Frames arrive as QImage (already RGB, already .copy()'d by worker).
     Scaled to fit the widget while preserving aspect ratio.
-    ROI overlay is drawn as a QPainter rectangle.
+    The detection ROI is green; the OCR ROI is yellow and labelled "OCR".
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._pixmap: QPixmap | None = None
         self._roi: tuple[float, float, float, float] | None = None  # normalized x,y,w,h
+        self._ocr_roi: tuple[float, float, float, float] | None = None
         self.setMinimumSize(320, 180)
         self.setStyleSheet("background-color: #222222;")
 
@@ -34,9 +35,14 @@ class VideoWidget(QWidget):
         self._roi = (x, y, w, h)
         self.update()
 
+    def set_ocr_roi(self, roi: tuple[float, float, float, float] | None) -> None:
+        """Update the OCR overlay (normalized x,y,w,h); None hides it."""
+        self._ocr_roi = roi
+        self.update()
+
     @override
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Draw the frame scaled to fit, then overlay ROI rectangle."""
+        """Draw the frame scaled to fit, then overlay the ROI rectangles."""
         if self._pixmap is None:
             return
 
@@ -67,5 +73,21 @@ class VideoWidget(QWidget):
             painter.setPen(pen)
             painter.setBrush(QColor(0, 255, 0, 20))  # semi-transparent fill
             painter.drawRect(px, py, pw, ph)
+
+        if self._ocr_roi is not None and self._pixmap.width() > 0:
+            rx, ry, rw, rh = self._ocr_roi
+            px = int(x_offset + rx * scaled.width())
+            py = int(y_offset + ry * scaled.height())
+            pw = int(rw * scaled.width())
+            ph = int(rh * scaled.height())
+
+            painter.setPen(QPen(QColor(255, 200, 0), 2, Qt.PenStyle.SolidLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)  # keep the digits readable
+            painter.drawRect(px, py, pw, ph)
+            # Below the box, or above it when it sits at the bottom edge
+            text_y = py + ph + painter.fontMetrics().ascent() + 2
+            if text_y > y_offset + scaled.height():
+                text_y = py - 4
+            painter.drawText(px, text_y, "OCR")
 
         painter.end()
