@@ -27,6 +27,7 @@ class Toolbar(QObject):
     config_selected: Signal = Signal(str)
     open_clicked: Signal = Signal()
     new_clicked: Signal = Signal()
+    wizard_clicked: Signal = Signal()
     check_clicked: Signal = Signal()
     probe_clicked: Signal = Signal()
     snapshot_clicked: Signal = Signal()
@@ -44,6 +45,7 @@ class Toolbar(QObject):
         _ = self._configs.activated.connect(self._on_config_picked)
         _ = self.main.addWidget(self._configs)
         new = self._add(self.main, "new", "New", self.new_clicked)
+        wizard = self._add(self.main, "tools", "Setup wizard", self.wizard_clicked)
         opener = self._add(self.main, "open", "Open", self.open_clicked)
         _ = self.main.addSeparator()
 
@@ -66,7 +68,7 @@ class Toolbar(QObject):
             ("Measure color in region (current frame)", self.probe_clicked),
             ("Save current frame...", self.snapshot_clicked),
             ("Test images...", self.detect_clicked),
-            ("Import split names from .lss...", self.import_names_clicked),
+            ("Import split names from .lss or .xml...", self.import_names_clicked),
         ):
             action = menu.addAction(text)
             _ = action.triggered.connect(self._emitter(signal))
@@ -74,7 +76,7 @@ class Toolbar(QObject):
         _ = self.main.addWidget(tools)
         # Settings that only apply to the next run.
         self._locked: tuple[QAction | QComboBox, ...] = (
-            self._configs, new, opener, reload, self._record, self._livesplit, self._loop,
+            self._configs, new, wizard, opener, reload, self._record, self._livesplit, self._loop,
         )
 
         # Name of the loaded game, above the run actions.

@@ -127,7 +127,7 @@ In testing, the delay from screen to splitter was about 250 ms.
 
 To test recorded frames, pass them in order to `--detect frame1.png frame2.png ...`. The splitter feeds them through the same logic as a live run, so a split needs `required_frames` matching images in a row.
 
-To copy segment names from a LiveSplit `.lss` file into your config, run the following. The split counts must match.
+To copy segment names from a LiveSplit `.lss` file (or the same XML saved as `.xml`) into your config, run the following. The split counts must match.
 
 ```bash
 uv run python scripts/sync_split_names.py configs/your-game.yaml run.lss --dry-run   # drop --dry-run to write
@@ -257,7 +257,7 @@ It opens the config you used last. To set up a new game:
 | **Record** | On if the config has a `record:` section. Click to turn it off |
 | **Start**, **Stop** | Run or end detection |
 | **Split**, **Start Timer** | Send the command to LiveSplit by hand (needs **LiveSplit** on) |
-| **Tools** | Check the config, measure a color, save a frame, test images, import split names from `.lss` |
+| **Tools** | Check the config, measure a color, save a frame, test images, import split names from `.lss` or `.xml` |
 
 Settings are locked while the splitter runs. Stopping can take a few seconds, and longer if a recording is being converted to `.mp4`.
 

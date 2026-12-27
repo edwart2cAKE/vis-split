@@ -33,7 +33,7 @@ def read_lss_names(path: Path) -> list[str]:
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError) as exc:
-        raise SystemExit(f"{path}: cannot read .lss: {exc}")
+        raise SystemExit(f"{path}: cannot read splits file: {exc}")
     names = [(seg.findtext("Name") or "").strip() for seg in root.findall("./Segments/Segment")]
     if not names:
         raise SystemExit(f"{path}: no <Segments>/<Segment> entries found")
